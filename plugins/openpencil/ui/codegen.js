@@ -15,12 +15,12 @@ async function generateCode(value) {
       pageId: value.pageId, nodeIds: value.nodeIds, docJson: snapshot.docJson });
     if (codegenActive !== value.requestId) { await rpc('canvas_codegen_cancel', { uiRequestId: value.requestId }); return; }
     codegenRequest = job; codegenRevision = job.revision;
-    codegenReply(value.requestId, { code: job.code, notice: '在 Codex 说“继续转代码”' });
+    codegenReply(value.requestId, { code: job.code, notice: t('Ask Codex to continue generating code', '在 Codex 说“继续转代码”') });
     if (window.parent !== window) {
       const timer = setTimeout(() => {
         codegenHandoffs.delete(job.requestId);
         if (codegenRequest?.requestId !== job.requestId || codegenRequest.status === 'complete') return;
-        codegenReply(job.uiRequestId, { notice: '投递未确认 · 请检查 Codex 对话' });
+        codegenReply(job.uiRequestId, { notice: t('Delivery unconfirmed · Check your Codex chat', '投递未确认 · 请检查 Codex 对话') });
       }, 22_000);
       codegenHandoffs.set(job.requestId, { timer, job });
       window.parent.postMessage({ type: 'codex-canvas/codegen', requestId: job.requestId, prompt: job.prompt }, parentOrigin && parentOrigin !== 'null' ? parentOrigin : '*');
@@ -45,9 +45,9 @@ window.addEventListener('message', event => {
   if (!pending) return;
   clearTimeout(pending.timer); codegenHandoffs.delete(event.data.requestId);
   if (codegenRequest?.requestId !== pending.job.requestId || codegenRequest.status === 'complete') return;
-  const notice = event.data.status === 'accepted' ? '已交给 Codex 继续实现'
-    : event.data.status === 'unsupported' ? '在 Codex 说“继续转代码”'
-    : '投递未确认 · 请检查 Codex 对话';
+  const notice = event.data.status === 'accepted' ? t('Sent to Codex', '已交给 Codex 继续实现')
+    : event.data.status === 'unsupported' ? t('Ask Codex to continue generating code', '在 Codex 说“继续转代码”')
+    : t('Delivery unconfirmed · Check your Codex chat', '投递未确认 · 请检查 Codex 对话');
   codegenReply(pending.job.uiRequestId, { notice });
 });
 
@@ -58,7 +58,7 @@ async function refreshCodegen() {
     const job = await rpc('canvas_codegen_poll', { afterRevision: codegenRevision });
     if (!job || job.requestId !== codegenRequest.requestId) return;
     codegenRevision = job.revision; codegenRequest = job;
-    codegenReply(job.uiRequestId, { code: job.code, notice: job.status === 'complete' ? 'Codex 已回填 · 项目见对话' : '基础代码预览' });
+    codegenReply(job.uiRequestId, { code: job.code, notice: job.status === 'complete' ? t('Code ready · See your Codex chat', 'Codex 已回填 · 项目见对话') : t('Code preview', '基础代码预览') });
   } catch { /* Preserve the last usable source; reconnect does not replay a chat message. */ }
   finally { codegenPolling = false; }
 }
