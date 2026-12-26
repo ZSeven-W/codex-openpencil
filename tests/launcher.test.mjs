@@ -154,3 +154,18 @@ test('Launcher rejects foreign URLs before exposing an opening instruction', asy
   assert.equal(app.element('canvas-url').value, '');
   assert.equal(app.navigation.length, 0);
 });
+
+test('English launcher uses the browser language and honors host locale changes', async () => {
+  const app = await createUiHarness('app', { protocol: 'codex-sandbox:', language: 'en-US' });
+  await initializeApp(app, 'dark', capabilities);
+  const url = await openPanel(app);
+  assert.equal(app.root.lang, 'en');
+  assert.equal(app.element('open-canvas').textContent, 'Open in Codex');
+  assert.match(app.element('canvas-url').value, /Codex built-in browser/);
+  click(app); await prepare(app, url);
+  assert.match(messages(app)[0].params.content[0].text, /Do not launch the system browser/);
+  app.host({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { locale: 'zh-Hans' } });
+  assert.equal(app.element('open-canvas').textContent, '在 Codex 中打开');
+  assert.match(app.element('launch-status').textContent, /正在请求 Codex/);
+  assert.match(app.element('canvas-url').value, /Codex 内置浏览器/);
+});

@@ -132,9 +132,11 @@ After installation and any required reconnect, ask:
 
 You can shorten OpenPencil to **op / OP**, for example “Use OP to design a single-page mobile task manager” or “Use op to edit the selected button”. Chinese prompts such as “用op设计一个单页 APP” work too.
 
-You can also choose **+ → OpenPencil Canvas → 在 Codex 中打开 (Open in Codex)** in the desktop app's right panel. The launcher sends an opening request to the current chat, and Codex opens the canvas in its built-in browser. It confirms the connection after the native editor is ready. If the host does not support this handoff, use **复制打开指令 (Copy opening instruction)** and send it in the current chat.
+You can also choose **+ → OpenPencil Canvas → Open in Codex** in the desktop app's right panel. The launcher sends an opening request to the current chat, and Codex opens the canvas in its built-in browser. It confirms the connection after the native editor is ready. If the host does not support this handoff, use **Copy instructions** and send it in the current chat.
 
 `canvas_open_browser` starts a separate managed Rust editor and returns its URL for Codex's browser panel. Codex verifies the connection and follows the bundled `openpencil-design` workflow to create, inspect, preview, and save the design. Use another chat for another document; opening an existing `.op` file copies it into the session.
+
+Use the globe in the editor toolbar to choose **English** or another language. Reloading the same canvas keeps your choice. A new editor session uses a separate local address and may start in Chinese. The launcher and save controls follow the host or browser language, with English as the fallback.
 
 The sidebar offers Layers and Slides. Slide cards show live board previews; click a card to navigate to its board. Conversation stays in Codex, so the embedded editor hides its own Agent tab.
 

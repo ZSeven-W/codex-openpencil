@@ -1,5 +1,23 @@
 const el = id => document.getElementById(id);
 const frame = el('editor');
+const chinese = /^zh(?:[-_]|$)/i.test(window.openai?.locale || navigator.language);
+const t = (en, zh) => chinese ? zh : en;
+document.documentElement.lang = chinese ? 'zh-CN' : 'en';
+frame.title = t('Editable OpenPencil canvas', 'OpenPencil 可编辑画布');
+el('recovery').title = t('Recovery drafts are saved automatically', '编辑自动保留恢复草稿');
+el('error-dismiss').ariaLabel = t('Dismiss', '关闭提示');
+el('status').textContent = t('Connecting…', '正在连接画布…');
+el('save-as').textContent = t('Save as', '另存为');
+el('save-label').textContent = t('Save', '保存');
+el('loading-title').textContent = t('Opening your canvas', '正在打开你的画布');
+el('loading-detail').textContent = t('Connecting the editor to your document', '加载编辑器，连接同一份设计文档');
+el('save-title').textContent = t('Save design', '保存设计');
+el('save-help').textContent = t('Enter a full .op file path. Save as requires a new path and will not overwrite existing files.', '填写 .op 文件的完整路径。另存为需要新路径，不会覆盖其他设计。');
+el('path-label').textContent = t('File path', '文件路径');
+el('cancel').textContent = t('Cancel', '取消');
+el('save-file').textContent = t('Save file', '保存文件');
+renderSelection(null);
+
 let ready = false, saving = false, dirty = false, source = grant.source;
 let generation = 0, revision = 0, savedVersion = null, checkpointTimer;
 let refreshingCanvas = false;
@@ -30,7 +48,10 @@ function fail(error, kind = 'operation') {
 function clearError(kind) { errors.delete(kind); renderError(); }
 function status(text) { el('status').textContent = text; }
 function restoreStatus() {
-  status(errors.has('sync') ? '同步冲突' : errors.has('save') ? '保存未完成' : connectionInterrupted ? '画布连接中断' : dirty ? '未保存' : '画布已连接');
+  if (errors.has('sync')) return status(t('Sync conflict', '同步冲突'));
+  if (errors.has('save')) return status(t('Save failed', '保存未完成'));
+  if (connectionInterrupted) return status(t('Disconnected', '画布连接中断'));
+  status(dirty ? t('Unsaved', '未保存') : t('Connected', '画布已连接'));
 }
 function send(value) { frame.contentWindow?.postMessage(JSON.stringify(value), grant.editorOrigin); }
 function sendTheme() { if (editorInitialized) send({ type:'op-bridge/theme', colorScheme }); }
@@ -62,14 +83,14 @@ async function rpc(name, args = {}) {
   const response = await fetch(grant.rpcPath, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, arguments: args }), signal: AbortSignal.timeout(15_000) });
   const value = await response.json();
-  if (!response.ok || value.error || value.isError) throw Object.assign(new Error(value.error || value.content?.[0]?.text || '画布操作失败'), { code: value.code || value.structuredContent?.code });
+  if (!response.ok || value.error || value.isError) throw Object.assign(new Error(value.error || value.content?.[0]?.text || t('Canvas operation failed', '画布操作失败')), { code: value.code || value.structuredContent?.code });
   return value.structuredContent;
 }
-function updateSource() { el('document-label').textContent = source || '未命名设计 · 独立文档'; el('document-label').title = source || ''; }
+function updateSource() { el('document-label').textContent = source || t('Untitled design', '未命名设计 · 独立文档'); el('document-label').title = source || ''; }
 function flush() {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { snapshots.delete(requestId); reject(new Error('画布同步超时。请检查内容后重新保存，操作不会自动重试。')); }, 15_000);
+    const timer = setTimeout(() => { snapshots.delete(requestId); reject(new Error(t('Sync timed out. Check your changes before saving again.', '画布同步超时。请检查内容后重新保存，操作不会自动重试。'))); }, 15_000);
     snapshots.set(requestId, { resolve, reject, timer });
     send({ type: 'op-bridge/snapshot', purpose: 'save', requestId });
   });
@@ -77,7 +98,7 @@ function flush() {
 async function save(path = source) {
   if (!ready || saving) return;
   if (!path) { el('save-dialog').showModal(); el('file-path').focus(); return; }
-  saving = true; el('save').disabled = el('save-as').disabled = true; status('正在保存…'); clearError('save');
+  saving = true; el('save').disabled = el('save-as').disabled = true; status(t('Saving…', '正在保存…')); clearError('save');
   try {
     const snapshot = await flush();
     const result = await rpc('canvas_save', { filePath: path, docJson: snapshot.docJson });
@@ -85,8 +106,8 @@ async function save(path = source) {
     // A later edit must stay dirty even when an earlier Save completes.
     if (generation === snapshot.generation && revision === snapshot.revision) dirty = false;
     send({ type: 'op-bridge/save-committed', generation: snapshot.generation, revision: snapshot.revision });
-    clearError('sync'); updateSource(); status(dirty ? '有新的未保存修改' : '已保存');
-  } catch (error) { fail(error, 'save'); status('保存未完成'); }
+    clearError('sync'); updateSource(); status(dirty ? t('Unsaved changes', '有新的未保存修改') : t('Saved', '已保存'));
+  } catch (error) { fail(error, 'save'); status(t('Save failed', '保存未完成')); }
   finally { saving = false; el('save').disabled = el('save-as').disabled = !ready; }
 }
 function checkpointSoon() {
@@ -122,22 +143,23 @@ window.addEventListener('message', event => {
     generation = value.generation; revision = value.revision; dirty = Boolean(value.dirty) || dirty;
     if (!saving && dirty) restoreStatus(); checkpointSoon();
   }
-  if (value.type === 'op-bridge/sync-conflict') { dirty = true; status('同步冲突'); fail(new Error('设计在同步过程中发生变化。请在编辑器中处理冲突，再保存。'), 'sync'); }
+  if (value.type === 'op-bridge/sync-conflict') { dirty = true; status(t('Sync conflict', '同步冲突')); fail(new Error(t('The design changed during sync. Resolve the conflict in the editor before saving.', '设计在同步过程中发生变化。请在编辑器中处理冲突，再保存。')), 'sync'); }
   if (value.type === 'op-bridge/snapshot-result' || value.type === 'op-bridge/snapshot-conflict') {
     const pending = snapshots.get(value.requestId);
     if (!pending) return;
     clearTimeout(pending.timer); snapshots.delete(value.requestId);
-    if (value.type === 'op-bridge/snapshot-conflict') pending.reject(new Error('设计已发生变化，保存已停止。请同步后重试。'));
+    if (value.type === 'op-bridge/snapshot-conflict') pending.reject(new Error(t('The design changed. Sync before saving again.', '设计已发生变化，保存已停止。请同步后重试。')));
     else pending.resolve(value);
   }
   if (value.type === 'op-shell/save') void save();
 });
 frame.addEventListener('load', initialize);
-frame.src = `${grant.editorOrigin}/?embed=vscode&chat=host&locale=zh-CN&theme=${colorScheme}`;
+// A host locale overrides the globe menu for the lifetime of the Rust editor.
+frame.src = `${grant.editorOrigin}/?embed=vscode&chat=host&theme=${colorScheme}`;
 notifyParentReady();
 updateSource();
 const startup = setInterval(() => { if (ready) clearInterval(startup); else initialize(); }, 1000);
-setTimeout(() => { if (!ready) { clearInterval(startup); connectionInterrupted = true; fail(new Error('编辑器尚未连接。请检查运行包、页面加载或插件连接后重新打开画布。'), 'connection'); } }, 30_000);
+setTimeout(() => { if (!ready) { clearInterval(startup); connectionInterrupted = true; fail(new Error(t('The editor could not connect. Check the plugin connection and reopen the canvas.', '编辑器尚未连接。请检查运行包、页面加载或插件连接后重新打开画布。')), 'connection'); } }, 30_000);
 el('error-dismiss').onclick = () => { for (const error of errors.values()) error.dismissed = true; renderError(); };
 el('save').onclick = () => void save();
 el('save-as').onclick = () => { el('file-path').value = source || ''; el('save-dialog').showModal(); };
